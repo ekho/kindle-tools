@@ -39,14 +39,25 @@ func touch(state string) int {
 			return -1
 		}
 		var page *cardPage
+		var menu layout
+		redraw := true
 	screenLoop:
 		for {
 			if page != nil {
 				if page.drawRows() != nil {
 					return -1
 				}
-			} else if draw(state, "410") != nil {
-				return -1
+			} else {
+				if redraw {
+					menu = arrange(available)
+					if menu.draw() != nil {
+						return -1
+					}
+					redraw = false
+				}
+				if draw(state, "410") != nil {
+					return -1
+				}
 			}
 			// Closing the descriptor releases EVIOCGRAB even on process exit.
 			end := time.Now().Add(45 * time.Second)
@@ -82,21 +93,22 @@ func touch(state string) int {
 						active = false
 						if page != nil {
 							switch i := cardButton(x, y); i {
-							case 0, 1, 2:
+							case 0, 1, 2, 3:
 								page.toggle(i)
-							case 3:
+							case 4:
+								redraw = true
 								page = nil
 								if draw("menu", "0") != nil {
 									return -1
 								}
-							case 4:
+							case 5:
 								page.apply()
 							default:
 								continue
 							}
 							continue screenLoop
 						}
-						if i := button(x, y); i >= 0 {
+						if i := menu.target(button(x, y)); i >= 0 {
 							if i == 6 {
 								page = &cardPage{notice: "choose"}
 								page.load()

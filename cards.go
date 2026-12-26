@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-var cardIDs = [...]string{"bt", "mapper", "ko"}
+var cardIDs = [...]string{"bt", "mapper", "ko", "jobman"}
 
 type cardPage struct {
-	rows   [3]string
+	rows   [len(cardIDs)]string
 	notice string
 }
 
@@ -67,26 +67,26 @@ func (p *cardPage) apply() {
 
 func (p *cardPage) drawRows() error {
 	for i, id := range cardIDs {
-		if err := draw(id+"-"+p.rows[i], strconv.Itoa(400+240*i)); err != nil {
+		if err := draw(id+"-"+p.rows[i], strconv.Itoa(380+210*i)); err != nil {
 			return err
 		}
 	}
-	return draw(p.notice, "1130")
+	return draw(p.notice, "1220")
 }
 
 func cardButton(x, y int) int {
 	if x < 58 || x > 1178 {
 		return -1
 	}
-	if y >= 400 && y < 1120 && (y-400)%240 < 200 {
-		return (y - 400) / 240
+	if y >= 380 && y < 1220 && (y-380)%210 < 200 {
+		return (y - 380) / 210
 	}
-	if y >= 1320 && y <= 1480 {
+	if y >= 1400 && y <= 1560 {
 		if x <= 580 {
-			return 3
+			return 4
 		}
 		if x >= 656 {
-			return 4
+			return 5
 		}
 	}
 	return -1

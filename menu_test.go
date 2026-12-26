@@ -112,18 +112,18 @@ func TestMissingApplication(t *testing.T) {
 }
 
 func TestCardSelection(t *testing.T) {
-	if button(190, 90) != 6 || cardButton(300, 1400) != 3 || cardButton(960, 1400) != 4 || cardButton(618, 1400) != -1 {
+	if button(190, 90) != 6 || cardButton(300, 1480) != 4 || cardButton(960, 1480) != 5 || cardButton(618, 1400) != -1 {
 		t.Fatal("controls")
 	}
-	p := cardPage{rows: [3]string{"visible", "hidden", "unknown"}}
+	p := cardPage{rows: [4]string{"visible", "hidden", "unknown", "visible"}}
 	initial := p.rows
 	for i := range initial {
-		if cardButton(600, 490+i*240) != i || cardButton(600, 610+i*240) != -1 {
+		if cardButton(600, 480+i*210) != i || cardButton(600, 585+i*210) != -1 {
 			t.Fatal(i)
 		}
 		p.toggle(i)
 	}
-	if p.rows != [3]string{"hide", "show", "unknown"} {
+	if p.rows != [4]string{"hide", "show", "unknown", "hide"} {
 		t.Fatal(p.rows)
 	}
 	for i := range initial {
@@ -140,6 +140,7 @@ func TestCardApply(t *testing.T) {
  status:bt) if [ -e done ]; then echo hidden; else echo visible; fi ;;
  status:mapper) echo hidden ;;
  status:ko) echo visible ;;
+ status:jobman) echo visible ;;
  hide:bt) touch done ;;
  show:mapper) exit 1 ;;
  hide:ko) touch unexpected ;;
@@ -153,10 +154,72 @@ func TestCardApply(t *testing.T) {
 		p.toggle(i)
 	}
 	p.apply()
-	if p.notice != "problem" || p.rows != [3]string{"hidden", "hidden", "visible"} {
+	if p.notice != "problem" || p.rows != [4]string{"hidden", "hidden", "visible", "visible"} {
 		t.Fatal(p)
 	}
 	if _, err := os.Stat("unexpected"); !os.IsNotExist(err) {
 		t.Fatal("continued after error")
+	}
+}
+
+func TestAppOrder(t *testing.T) {
+	for mask := 0; mask < 16; mask++ {
+		has := func(i int) bool { return mask&(1<<i) != 0 }
+		menu := arrange(has)
+		row := 0
+		for _, enabled := range []bool{true, false} {
+			for i := range apps {
+				if has(i) != enabled {
+					continue
+				}
+				target := i
+				if !enabled {
+					target = -1
+				}
+				if menu.order[row] != i || menu.target(button(600, 680+230*row)) != target {
+					t.Fatal(mask, row, menu)
+				}
+				row++
+			}
+		}
+		for _, id := range []int{-1, 4, 5, 6} {
+			if menu.target(id) != id {
+				t.Fatal(id)
+			}
+		}
+	}
+}
+
+func TestAvailability(t *testing.T) {
+	t.Chdir(t.TempDir())
+	old := apps
+	defer func() { apps = old }()
+	for i := range apps {
+		apps[i].file = "launcher"
+		apps[i].required = "binary"
+	}
+	for _, file := range []string{"launcher", "binary", "cards.sh"} {
+		if err := os.WriteFile(file, []byte("exit 0"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range apps {
+		if !available(i) {
+			t.Fatal(i)
+		}
+	}
+	if err := os.Remove("launcher"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range apps {
+		if available(i) != (i == 3) {
+			t.Fatal(i)
+		}
+	}
+	if err := os.Remove("binary"); err != nil {
+		t.Fatal(err)
+	}
+	if available(3) {
+		t.Fatal("hidden launcher without app")
 	}
 }

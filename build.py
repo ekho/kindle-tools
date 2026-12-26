@@ -63,12 +63,14 @@ def render_ui():
     menu += lines("roundrectangle 1076,32 1196,152 14,14", 5)
     menu += lines("line 1118,74 1154,110 line 1154,74 1118,110", 6)
     menu += text("Kindle Tools", 0, 195, 162, "Georgia")
-    for i, (name, description) in enumerate(buttons):
-        y = 610 + 230*i
-        menu += lines(f"roundrectangle 58,{y} 1178,{y+188} 12,12", 3)
-        menu += text(name, 90, y+42, 54, "Georgia")
-        menu += text(description, 92, y+106, 34)
-        menu += lines(f"polyline 1118,{y+79} 1140,{y+94} 1118,{y+109}", 7)
+    for key, (name, description) in zip(card_ids, buttons):
+        title = text(name, 90, 47, 54, "Georgia")
+        active = lines("roundrectangle 58,5 1178,193 12,12", 3)
+        active += title + text(description, 92, 111, 34)
+        active += lines("polyline 1118,84 1140,99 1118,114", 7)
+        render(key+"-app", 200, active)
+        inactive = title + text("Не установлено", 92, 111, 34)
+        render(key+"-app-off", 200, inactive + lines("line 1100,99 1144,99", 4))
     render("menu", 1648, menu)
     refresh = lines("roundrectangle 1058,15 1178,135 14,14", 4)
     refresh += lines("arc 1089,46 1147,104 15,316 polyline 1118,55 1139,55 1139,34", 7)
@@ -92,18 +94,17 @@ notices = {
     "saved": "Готово. Библиотека может обновиться с задержкой",
     "problem": "Не всё применено. Проверьте состояние карточек",
 }
-card_ids = ("bt", "mapper", "ko")
+card_ids = ("bt", "mapper", "ko", "jobman")
 
 
 def card_assets():
     page = text("Карточки", 0, 60, 110, "Georgia")
     page += text("Нажмите на строку, чтобы изменить выбор.", 0, 232, 44)
     page += text("Скрытые приложения доступны в Kindle Tools.", 0, 294, 44)
-    page += lines("roundrectangle 58,1320 580,1480 12,12", 4)
-    page += text("Назад", 246, 1369, 48)
-    page += ["-draw", "roundrectangle 656,1320 1178,1480 12,12", "-fill", "white"]
-    page += text("Применить", 791, 1369, 48)
-    page += ["-fill", "black"] + text("Карточка Jobman всегда видна", 0, 1550, 36)
+    page += lines("roundrectangle 58,1400 580,1560 12,12", 4)
+    page += text("Назад", 246, 1449, 48)
+    page += ["-draw", "roundrectangle 656,1400 1178,1560 12,12", "-fill", "white"]
+    page += text("Применить", 791, 1449, 48)
     render("cards", 1648, page)
     for name, label in notices.items():
         render(name, 150, text(label, 0, 46, 42))
@@ -120,6 +121,7 @@ def card_assets():
 
 
 files = ["cards.sh", "cards.png", *(k+".png" for k in notices),
+         *(key+suffix+".png" for key in card_ids for suffix in ("-app", "-app-off")),
          *(key+"-"+state+".png" for key in card_ids for state in rows),
          "manifest.json", "install.sh", "launch.sh", "uninstall.sh",
          "KindleTools.sh", "menu", "menu.png", *(k+".png" for k in labels)]

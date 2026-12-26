@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -73,21 +74,80 @@ func readStatus(err error, transport http.RoundTripper) string {
 	return status(r.Body)
 }
 
-var apps = []struct {
-	file string
-	args []string
+var apps = [...]struct {
+	file, required string
+	args           []string
 }{
-	{"/mnt/us/kindle_hid_passthrough/illusion/BTManager.sh", nil},
-	{"/mnt/us/kindle-button-mapper/illusion/MapperManager.sh", nil},
-	{"/mnt/us/koreader/koreader.sh", []string{kpm, "launch", "koreader"}},
-	{"/mnt/us/documents/jobman.sh", nil},
+	{"/mnt/us/kindle_hid_passthrough/illusion/BTManager.sh", hid, nil},
+	{"/mnt/us/kindle-button-mapper/illusion/MapperManager.sh", "/mnt/us/kindle-button-mapper/kindle-button-mapper", nil},
+	{"/mnt/us/koreader/koreader.sh", "/mnt/us/kmc/kpm/packages/koreader/launch.sh", []string{kpm, "launch", "koreader"}},
+	{"/mnt/us/documents/jobman.sh", "/mnt/us/jobman/jobman", nil},
+}
+
+func regular(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func available(i int) bool {
+	a := apps[i]
+	return regular(a.required) && (regular(a.file) ||
+		(cardIDs[i] == "jobman" && cardCommand("available", "jobman") == ""))
+}
+
+type layout struct {
+	order  [len(apps)]int
+	active int
+}
+
+func arrange(has func(int) bool) layout {
+	var l layout
+	var disabled []int
+	for i := range apps {
+		if has(i) {
+			l.order[l.active] = i
+			l.active++
+		} else {
+			disabled = append(disabled, i)
+		}
+	}
+	copy(l.order[l.active:], disabled)
+	return l
+}
+
+func (l layout) target(row int) int {
+	if row < 0 || row >= len(apps) {
+		return row
+	}
+	if row >= l.active {
+		return -1
+	}
+	return l.order[row]
+}
+
+func (l layout) draw() error {
+	for row, i := range l.order {
+		name := cardIDs[i] + "-app"
+		if row >= l.active {
+			name += "-off"
+		}
+		if err := draw(name, strconv.Itoa(605+230*row)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func run(i int) string {
-	a := apps[i]
-	info, err := os.Lstat(a.file)
-	if err != nil || !info.Mode().IsRegular() {
+	if !available(i) {
 		return "missing"
+	}
+	a := apps[i]
+	if cardIDs[i] == "jobman" && !regular(a.file) {
+		if cardCommand("launch", "jobman") != "" {
+			return "failed"
+		}
+		return ""
 	}
 	args := a.args
 	if args == nil {
