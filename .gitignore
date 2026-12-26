@@ -1,0 +1,7 @@
+.cache/
+__pycache__/
+dist/
+site/
+src/*.png
+src/menu
+src/manifest.json

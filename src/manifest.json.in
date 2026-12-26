@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "id": "kindle-tools",
+  "name": "Kindle Tools",
+  "author": "ekho",
+  "description": "Меню приложений и состояние пульта для PW5",
+  "dependencies": [],
+  "supported_platforms": [
+    "kindlehf"
+  ]
+}

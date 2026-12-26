@@ -1,0 +1,87 @@
+name: Release Kindle Tools
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: kindle-tools-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Determine SemVer from Conventional Commits
+        id: plan
+        run: |
+          version=$(python3 version.py)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          tag="v$version"
+          if ! git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null ||
+             [ "$(git rev-list -1 "$tag")" = "$GITHUB_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "Release $tag"
+          else
+            echo "No release since $tag"
+          fi
+      - name: Build ARM package and run tests
+        run: |
+          command -v magick || HOMEBREW_NO_AUTO_UPDATE=1 brew install imagemagick
+          sh check.sh
+      - name: Publish tag and release, then stage the published files
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          tag="v$VERSION"
+          file="kindle-tools_${VERSION}_kindlehf.kpkg"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Kindle Tools $VERSION" \
+              --generate-notes "dist/$file" "dist/$file.sha256" dist/repo.json
+          fi
+          mkdir site
+          cp index.html kindle-tools_0.8.2_kindlehf.kpkg{,.sha256} site/
+          gh release download "$tag" --dir site
+          (cd site && shasum -a 256 -c "$file.sha256")
+          cmp dist/repo.json site/repo.json
+          # Keep the previous archive available while the Pages index is cached.
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^)
+          if [ "$previous" != v0.8.2 ]; then
+            gh release download "$previous" --pattern '*.kpkg*' --dir site
+          fi
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          path: site
+  pages:
+    needs: release
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deploy

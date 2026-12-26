@@ -1,0 +1,124 @@
+#!/bin/sh
+# Standalone restore: sh cards.sh restore-all
+set -eu
+umask 077
+root=/mnt/us
+state=$root/.kindle-tools-cards
+db=$root/kmc/kpm/kpm.db
+
+select_card() {
+    id=$1
+    package=kindle-hid-passthrough
+    version=3.21.1
+    case "$id" in
+        bt)
+            name=BTManager.sh
+            hash=ab7ea9cf9d874bfd69ed2f4919393e8c907e6f63cef507673f1613ae09049cd4
+            alt=$root/kindle_hid_passthrough/illusion/BTManager.sh
+            alt_hash=$hash
+            ;;
+        mapper)
+            name=MapperManager.sh
+            hash=02c5296dbecfd04075d15a60421407dafcc23450da59239c771ac9b747e97649
+            alt=$root/kindle-button-mapper/illusion/MapperManager.sh
+            alt_hash=$hash
+            ;;
+        ko)
+            name=KOReader.sh
+            hash=e2129bfdada7cc17e9a1ad9afc609a5104a866a6a881772aaaf06473c9cf0928
+            package=koreader
+            version=2026.7.2
+            alt=$root/kmc/kpm/packages/koreader/launch.sh
+            alt_hash=442a0436b78e66a5ce0dc0cd81713a0acc0f4a95c81db777e56eefd2802ada72
+            ;;
+        *) exit 2 ;;
+    esac
+    card=$root/documents/$name
+    saved=$state/$name.original
+    journal=$state/$name.log
+}
+
+# Check every component of the fixed path, including dangling links.
+safe() {
+    path=$1
+    while [ "$path" != / ]; do
+        [ ! -L "$path" ] || return 1
+        path=${path%/*}
+        [ -n "$path" ] || break
+    done
+}
+
+matches() {
+    safe "$1" && [ -f "$1" ] && sum=$(sha256sum "$1") && [ "${sum%% *}" = "$2" ]
+}
+
+inspect() {
+    safe "$card" && safe "$saved" && safe "$journal" && safe "$db" || return 1
+    [ -d "$root/documents" ] && { [ ! -e "$state" ] || [ -d "$state" ]; } || return 1
+    for f in "$card" "$saved" "$journal"; do
+        [ ! -e "$f" ] || { [ -f "$f" ] && [ "$(stat -c %h "$f")" = 1 ]; } || return 1
+    done
+    installed=$(sqlite3 -readonly "$db" "SELECT version_major||'.'||version_minor||'.'||version_patch FROM installed_packages WHERE id='$package'") || return 1
+    if [ -z "$installed" ]; then echo removed; return; fi
+    if [ "$installed" != "$version" ]; then echo unknown; return; fi
+    if [ -e "$card" ] && ! matches "$card" "$hash"; then echo unknown; return; fi
+    if [ -e "$saved" ] && ! matches "$saved" "$hash"; then echo corrupt; return; fi
+    if [ ! -e "$card" ] && [ ! -e "$saved" ]; then echo missing; return; fi
+    matches "$alt" "$alt_hash" || { echo unknown; return; }
+    case "$id" in
+        bt) safe "$root/kindle_hid_passthrough/kindle-hid-passthrough" && [ -f "$root/kindle_hid_passthrough/kindle-hid-passthrough" ] || return 1 ;;
+        mapper) matches "$root/kindle-button-mapper/kindle-button-mapper" 01e792ab6e203cd0b25ba351da5b832f10c043ed7cb38acf1941f2ea48f95646 || { echo unknown; return; } ;;
+        ko) matches "$root/koreader/koreader.sh" 99135d6711d96ac6c0c13aabb9c80b59292bd370ff527a9920de9aa37770bb51 || { echo unknown; return; } ;;
+    esac
+    if [ -e "$card" ]; then echo visible; else echo hidden; fi
+}
+
+log() {
+    printf '%s %s %s %s %s\n' "$(date +%s)" "$name" "$version" "$hash" "$1" >> "$journal"
+}
+
+change() {
+    case "$1" in
+        hide) expected=visible ;;
+        show) expected=hidden ;;
+        *) exit 2 ;;
+    esac
+    [ "$(inspect)" = "$expected" ] || exit 1
+    [ -d "$state" ] || mkdir "$state"
+    log "$1-start"
+    [ "$(inspect)" = "$expected" ] || exit 1
+    if [ "$1" = hide ]; then
+        # The old and new copies must both match the pinned digest.
+        mv "$card" "$saved"
+        matches "$saved" "$hash" || exit 1
+    else
+        # Exclusive creation protects a new card even if KPM just recreated it.
+        (umask 022; set -C; cat "$saved" > "$card")
+        matches "$card" "$hash" || exit 1
+        sync
+        rm "$saved"
+    fi
+    log "$1-done"
+    sync
+}
+
+case "${1-}" in
+    restore-all)
+        failed=0
+        for key in bt mapper ko; do
+            select_card "$key"
+            if ! safe "$saved" || ! safe "$card"; then failed=1; continue; fi
+            [ -e "$saved" ] && [ ! -e "$card" ] || continue
+            result=$(inspect) || { failed=1; continue; }
+            case "$result" in
+                hidden) change show ;;
+                removed|unknown) echo "$name: $result, keeping backup" >&2 ;;
+                *) failed=1 ;;
+            esac
+        done
+        exit "$failed" ;;
+    status|hide|show)
+        select_card "${2-}"
+        if [ "$1" = status ]; then inspect; else change "$1"; fi ;;
+    *) exit 2 ;;
+esac
