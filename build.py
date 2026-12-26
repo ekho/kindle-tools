@@ -1,4 +1,6 @@
 import os
+import shutil
+import sys
 import gzip
 import hashlib
 import io
@@ -35,7 +37,7 @@ def render(name, height, commands):
     subprocess.run(["magick", "-size", f"1236x{height}", "xc:white",
                     "-gravity", "NorthWest", "-fill", "black", *commands,
                     "-alpha", "off", "-threshold", "55%", "-strip", "-define", "png:exclude-chunk=all",
-                    str(src / (name + ".png"))], check=True)
+                    str(Path("ui") / (name + ".png"))], check=True)
 
 
 def text(value, x, y, size, font="Arial"):
@@ -48,8 +50,7 @@ def lines(path, width):
             "-draw", path, "-stroke", "none", "-fill", "black"]
 
 
-def assets():
-    (src/"manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+"\n")
+def render_ui():
     card_assets()
     dots = " ".join(f"circle {x},{y} {x+1.5},{y}" for y in range(60,1648,76)
                     for x in range(48,1236,76)
@@ -62,7 +63,6 @@ def assets():
     menu += lines("roundrectangle 1076,32 1196,152 14,14", 5)
     menu += lines("line 1118,74 1154,110 line 1154,74 1118,110", 6)
     menu += text("Kindle Tools", 0, 195, 162, "Georgia")
-    menu += text(f"Автовыход через 45 с   |   Made by ekho   |   v{version}", 0, 1550, 34)
     for i, (name, description) in enumerate(buttons):
         y = 610 + 230*i
         menu += lines(f"roundrectangle 58,{y} 1178,{y+188} 12,12", 3)
@@ -139,7 +139,19 @@ def package():
 
 
 if __name__ == "__main__":
-    assets()
+    if "--render" in sys.argv:
+        render_ui()
+    (src/"manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+"\n")
+    for image in Path("ui").glob("*.png"):
+        if image.name != "menu.png":
+            shutil.copyfile(image, src/image.name)
+    # Only the version footer changes between releases.
+    font = fonts+"Arial.ttf" if sys.platform == "darwin" else "Liberation-Sans"
+    subprocess.run([shutil.which("magick") or "convert", "ui/menu.png",
+                    "-gravity", "North", "-font", font, "-pointsize", "34", "-fill", "black",
+                    "-annotate", "+0+1550", f"Автовыход через 45 с   |   Made by ekho   |   v{version}",
+                    "-alpha", "off", "-threshold", "55%", "-strip", "-define", "png:exclude-chunk=all",
+                    "src/menu.png"], check=True)
     data = package()
     out.parent.mkdir(exist_ok=True)
     out.write_bytes(data)

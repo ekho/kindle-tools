@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
@@ -42,7 +42,8 @@ jobs:
           fi
       - name: Build ARM package and run tests
         run: |
-          command -v magick || HOMEBREW_NO_AUTO_UPDATE=1 brew install imagemagick
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends imagemagick fonts-liberation
           sh check.sh
       - name: Publish tag and release, then stage the published files
         if: steps.plan.outputs.publish == 'true'
