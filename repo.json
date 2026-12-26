@@ -1,0 +1,27 @@
+{
+  "manifest_version": 2,
+  "id": "kindle-tools-local",
+  "name": "Kindle Tools",
+  "description": "Меню приложений и состояние пульта для PW5",
+  "packages": {
+    "kindle-tools": {
+      "name": "Kindle Tools",
+      "author": "ekho",
+      "description": "Меню приложений и состояние пульта для PW5",
+      "artifacts": [
+        {
+          "version": [
+            0,
+            8,
+            2
+          ],
+          "dependencies": [],
+          "supported_platforms": [
+            "kindlehf"
+          ],
+          "url": "kindle-tools_0.8.2_kindlehf.kpkg"
+        }
+      ]
+    }
+  }
+}
