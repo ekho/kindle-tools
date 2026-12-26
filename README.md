@@ -4,6 +4,8 @@
 
 ## Установка через KPM 0.2.4
 
+Если в сеансе SSH команда `kpm` не найдена, выполните `export PATH="/var/local/kmc/kindlehf/bin:$PATH"`.
+
 Добавьте [репозиторий](https://ekho.github.io/kindle-tools/repo.json) один раз на Kindle.
 
 ```sh
