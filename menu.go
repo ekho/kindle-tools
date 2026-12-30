@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -20,9 +21,11 @@ func status(body io.Reader) string {
 	var s struct {
 		OK          *bool
 		Running     *bool `json:"daemon_running"`
+		Devices     []struct{ Address, Protocol, Name string }
 		Connections *[]struct {
-			Name  string
-			Ready *bool `json:"hid_ready"`
+			Address, Protocol, Name string
+			UHIDName                string `json:"uhid_name"`
+			Ready                   *bool  `json:"hid_ready"`
 		}
 	}
 	data, err := io.ReadAll(io.LimitReader(body, 65537))
@@ -36,8 +39,17 @@ func status(body io.Reader) string {
 		return "api"
 	}
 	for _, c := range *s.Connections {
+		// BLE can report an empty session name even for a known remote.
+		if c.Name == "" && c.Address != "" && c.Protocol != "" {
+			for _, d := range s.Devices {
+				if d.Protocol == c.Protocol && strings.EqualFold(d.Address, c.Address) {
+					c.Name = d.Name
+					break
+				}
+			}
+		}
 		if c.Name == "" {
-			return "api"
+			c.Name = c.UHIDName
 		}
 		if c.Name == "Kobo Remote" {
 			if c.Ready != nil && !*c.Ready {

@@ -24,6 +24,22 @@ func TestStatus(t *testing.T) {
 		}
 	}
 }
+func TestUnnamedConnection(t *testing.T) {
+	const paired = `{"daemon_running":true,"devices":[{"address":"AA","protocol":"ble","name":"Kobo Remote"}],"connections":[`
+	for connection, want := range map[string]string{
+		`{"name":"","uhid_name":"Kobo Remote","hid_ready":true}`:        "online",
+		`{"name":"","address":"aa","protocol":"ble","hid_ready":false}`: "waiting",
+		`{"address":"AA","protocol":"ble","hid_ready":true}`:            "online",
+		`{"address":"BB","protocol":"ble","hid_ready":true}`:            "offline",
+		`{"address":"AA","protocol":"classic"}`:                         "offline",
+		`{"name":""},{"name":"Kobo Remote"}`:                            "online",
+	} {
+		if got := status(strings.NewReader(paired + connection + `]}`)); got != want {
+			t.Errorf("%s: got %s, want %s", connection, got, want)
+		}
+	}
+}
+
 func TestButtons(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		y := 610 + 230*i
