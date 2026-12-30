@@ -7,11 +7,15 @@ set -eu
     if [ -e "$card" ]; then
         [ -f "$card" ] || exit 1
         cmp -s KindleTools.sh "$card" && exit 0
-        # Only replace the exact unillustrated scriptlet shipped in 0.6.0–0.7.2.
+        # Only replace known stock scriptlets, never a customized card.
         legacy=b6ba54be53c0492a71a4ffcb7cba7c4c04f5d3b5d97231c237039c95afc4173d
+        old_cover=6de06715ed36854221dce4392c8457f48369c955a848a2744275debff2b39428
         [ "${1-}" = upgrade ] || exit 1
         digest=$(sha256sum "$card")
-        [ "${digest%% *}" = "$legacy" ] || exit 1
+        case ${digest%% *} in
+            "$legacy"|"$old_cover") ;;
+            *) exit 1 ;;
+        esac
         tmp=$(mktemp "$docs/.KindleTools.XXXXXX")
         trap 'rm "$tmp"' EXIT
         cat KindleTools.sh > "$tmp"
