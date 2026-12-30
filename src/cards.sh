@@ -9,13 +9,10 @@ db=$root/kmc/kpm/kpm.db
 select_card() {
     id=$1
     package=kindle-hid-passthrough
-    version=3.21.1
     case "$id" in
         bt)
             name=BTManager.sh
-            hash=ab7ea9cf9d874bfd69ed2f4919393e8c907e6f63cef507673f1613ae09049cd4
             alt=$root/kindle_hid_passthrough/illusion/BTManager.sh
-            alt_hash=$hash
             ;;
         mapper)
             name=MapperManager.sh
@@ -72,20 +69,33 @@ inspect() {
         [ ! -e "$f" ] || { [ -f "$f" ] && [ "$(stat -c %h "$f")" = 1 ]; } || return 1
     done
     installed=$(sqlite3 -readonly "$db" "SELECT version_major||'.'||version_minor||'.'||version_patch FROM installed_packages WHERE id='$package'") || return 1
-    if [ -z "$installed" ]; then echo removed; return; fi
-    if [ "$installed" != "$version" ]; then echo unknown; return; fi
-    if [ -e "$card" ] && ! matches "$card" "$hash"; then echo unknown; return; fi
-    if [ -e "$saved" ] && ! matches "$saved" "$hash"; then echo corrupt; return; fi
-    if [ ! -e "$card" ] && [ ! -e "$saved" ]; then echo missing; return; fi
-    matches "$alt" "$alt_hash" || { echo unknown; return; }
+    if [ -z "$installed" ]; then result=removed; return; fi
+    if [ "$package" = kindle-hid-passthrough ]; then
+        version=$installed
+        case "$version" in
+            3.21.1)
+                bt_hash=ab7ea9cf9d874bfd69ed2f4919393e8c907e6f63cef507673f1613ae09049cd4
+                mapper_hash=01e792ab6e203cd0b25ba351da5b832f10c043ed7cb38acf1941f2ea48f95646 ;;
+            3.22.0)
+                bt_hash=e26973564e951410d2044856002836a9e1a7649929c02b613ab8eab501502f79
+                mapper_hash=0f91086a4702a6f07bf24c3683780fc882c320d23473e2c6892624b6b5f27c49 ;;
+            *) result=unknown; return ;;
+        esac
+        if [ "$id" = bt ]; then hash=$bt_hash; alt_hash=$bt_hash; fi
+    fi
+    if [ "$installed" != "$version" ]; then result=unknown; return; fi
+    if [ -e "$card" ] && ! matches "$card" "$hash"; then result=unknown; return; fi
+    if [ -e "$saved" ] && ! matches "$saved" "$hash"; then result=corrupt; return; fi
+    if [ ! -e "$card" ] && [ ! -e "$saved" ]; then result=missing; return; fi
+    matches "$alt" "$alt_hash" || { result=unknown; return; }
     case "$id" in
         jobman)
-            if [ -e "$card" ] && ! jobman_ready; then echo unknown; return; fi ;;
+            if [ -e "$card" ] && ! jobman_ready; then result=unknown; return; fi ;;
         bt) safe "$root/kindle_hid_passthrough/kindle-hid-passthrough" && [ -f "$root/kindle_hid_passthrough/kindle-hid-passthrough" ] || return 1 ;;
-        mapper) matches "$root/kindle-button-mapper/kindle-button-mapper" 01e792ab6e203cd0b25ba351da5b832f10c043ed7cb38acf1941f2ea48f95646 || { echo unknown; return; } ;;
-        ko) matches "$root/koreader/koreader.sh" 99135d6711d96ac6c0c13aabb9c80b59292bd370ff527a9920de9aa37770bb51 || { echo unknown; return; } ;;
+        mapper) matches "$root/kindle-button-mapper/kindle-button-mapper" "$mapper_hash" || { result=unknown; return; } ;;
+        ko) matches "$root/koreader/koreader.sh" 99135d6711d96ac6c0c13aabb9c80b59292bd370ff527a9920de9aa37770bb51 || { result=unknown; return; } ;;
     esac
-    if [ -e "$card" ]; then echo visible; else echo hidden; fi
+    if [ -e "$card" ]; then result=visible; else result=hidden; fi
 }
 
 log() {
@@ -98,10 +108,11 @@ change() {
         show) expected=hidden ;;
         *) exit 2 ;;
     esac
-    [ "$(inspect)" = "$expected" ] || exit 1
+    inspect && [ "$result" = "$expected" ] || exit 1
     [ -d "$state" ] || mkdir "$state"
     log "$1-start"
-    [ "$(inspect)" = "$expected" ] || exit 1
+    initial_version=$version
+    inspect && [ "$result" = "$expected" ] && [ "$version" = "$initial_version" ] || exit 1
     if [ "$1" = hide ]; then
         # The old and new copies must both match the pinned digest.
         mv "$card" "$saved"
@@ -124,7 +135,7 @@ case "${1-}" in
             select_card "$key"
             if ! safe "$saved" || ! safe "$card"; then failed=1; continue; fi
             [ -e "$saved" ] && [ ! -e "$card" ] || continue
-            result=$(inspect) || { failed=1; continue; }
+            inspect || { failed=1; continue; }
             case "$result" in
                 hidden) change show ;;
                 removed|unknown) echo "$name: $result, keeping backup" >&2 ;;
@@ -135,13 +146,13 @@ case "${1-}" in
     available|launch)
         [ "${2-}" = jobman ] || exit 2
         select_card jobman
-        [ "$(inspect)" = hidden ] && jobman_ready || exit 1
+        inspect && [ "$result" = hidden ] && jobman_ready || exit 1
         if [ "$1" = launch ]; then
             # The normal entry point tries to reopen the missing documents path.
             setsid sh "$saved" --detached </dev/null >/dev/null 2>&1 &
         fi ;;
     status|hide|show)
         select_card "${2-}"
-        if [ "$1" = status ]; then inspect; else change "$1"; fi ;;
+        if [ "$1" = status ]; then inspect; echo "$result"; else change "$1"; fi ;;
     *) exit 2 ;;
 esac
