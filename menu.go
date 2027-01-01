@@ -187,9 +187,23 @@ func main() {
 		return
 	}
 	back := func() { exec.Command("lipc-set-prop", "com.lab126.appmgrd", "start", home).Run() }
+	var update updateUI
+	if dir, err := os.MkdirTemp("/tmp", "kindle-tools-"); err == nil {
+		defer os.RemoveAll(dir)
+		update.dir = dir
+		update.ready = make(chan string, 1)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		go func() { update.ready <- checkUpdate(ctx) }()
+	}
 	state := probe()
 	for {
-		i := touch(state)
+		i := touch(state, &update)
+		if i == updateButton {
+			update.install()
+			back()
+			return
+		}
 		if i < 0 || i == 5 {
 			back()
 			return

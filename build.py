@@ -50,7 +50,27 @@ def lines(path, width):
             "-draw", path, "-stroke", "none", "-fill", "black"]
 
 
+update_labels = {"updating": "Обновление…", "updated": "Обновлено", "update-error": "Сбой обновления"}
+
+
+def update_assets():
+    base = ["-size", "600x120", "xc:white", "-fill", "black", "-draw",
+            "roundrectangle 1,1 598,118 14,14", "-fill", "white"]
+    def write(name, args):
+        subprocess.run(["magick", *args, "-alpha", "off", "-threshold", "55%",
+                        "-strip", "-define", "png:exclude-chunk=all", "ui/"+name+".png"], check=True)
+    for key, label in update_labels.items():
+        write(key, base + text(label, 0, 33, 44))
+    sheet = base + text("Обновить до", 32, 36, 39)
+    sheet += ["(", "-fill", "white"]
+    for char in "0123456789.":
+        sheet += ["(", "-size", "20x56", "xc:black", "-gravity", "Center",
+                  "-font", fonts+"Arial.ttf", "-pointsize", "34", "-annotate", "+0+0", char, ")"]
+    write("update", sheet + ["+append", ")", "-gravity", "West", "-append"])
+
+
 def render_ui():
+    update_assets()
     card_assets()
     dots = " ".join(f"circle {x},{y} {x+1.5},{y}" for y in range(60,1648,76)
                     for x in range(48,1236,76)
@@ -120,7 +140,7 @@ def card_assets():
             render(key+"-"+state, 200, row)
 
 
-files = ["cards.sh", "cards.png", *(k+".png" for k in notices),
+files = ["update.png", *(k+".png" for k in update_labels), "cards.sh", "cards.png", *(k+".png" for k in notices),
          *(key+suffix+".png" for key in card_ids for suffix in ("-app", "-app-off")),
          *(key+"-"+state+".png" for key in card_ids for state in rows),
          "manifest.json", "install.sh", "launch.sh", "uninstall.sh",

@@ -1,3 +1,3 @@
 package main
 
-func touch(string) int { return -1 }
+func touch(string, *updateUI) int { return -1 }

@@ -16,7 +16,7 @@ func axis(fd uintptr, code uintptr, max int32) bool {
 	return err == 0 && a[1] == 0 && (a[2] == max || a[2] == max-1)
 }
 
-func touch(state string) int {
+func touch(state string, update *updateUI) int {
 	paths, _ := filepath.Glob("/dev/input/event*")
 	for _, path := range paths {
 		f, err := os.Open(path)
@@ -39,6 +39,7 @@ func touch(state string) int {
 			return -1
 		}
 		var page *cardPage
+		offered := false
 		var menu layout
 		redraw := true
 	screenLoop:
@@ -49,6 +50,7 @@ func touch(state string) int {
 				}
 			} else {
 				if redraw {
+					offered = update.show()
 					menu = arrange(available)
 					if menu.draw() != nil {
 						return -1
@@ -67,6 +69,17 @@ func touch(state string) int {
 			for time.Now().Before(end) {
 				n, err := syscall.Read(int(fd), e[:])
 				if err == syscall.EAGAIN {
+					if page == nil && !active && update.ready != nil {
+						select {
+						case v := <-update.ready:
+							update.ready = nil
+							if v != "" && renderOffer(v, update.dir) {
+								update.version = v
+								offered = update.show()
+							}
+						default:
+						}
+					}
 					time.Sleep(15 * time.Millisecond)
 					continue
 				}
@@ -107,6 +120,9 @@ func touch(state string) int {
 								continue
 							}
 							continue screenLoop
+						}
+						if updateHit(offered, x, y) {
+							return updateButton
 						}
 						if i := menu.target(button(x, y)); i >= 0 {
 							if i == 6 {

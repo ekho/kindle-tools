@@ -52,6 +52,11 @@ class Jobman(unittest.TestCase):
             command("hide")
             self.assertFalse(card.exists())
             self.assertEqual(command("status"), "hidden")
+            (root/"installed").mkdir()
+            uninstall = Path("src/uninstall.sh").read_text().replace("/mnt/us/documents", '"$PWD/documents"')
+            subprocess.run(["sh", "-c", uninstall, "uninstall.sh", "upgrade"], cwd=root,
+                           env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"), check=True)
+            self.assertEqual(command("status"), "hidden")
             command("available")
             command("launch")
             for _ in range(100):
